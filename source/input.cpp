@@ -27,6 +27,7 @@
 #include "snes9x/memmap.h"
 #include "snes9x/controls.h"
 #include "snes9x/ppu.h"
+#include "gcmenucombo.h"
 
 #define ANALOG_SENSITIVITY 30
 
@@ -56,11 +57,12 @@ void ResetControls(int consoleCtrl, int wiiCtrl)
 	/*** Gamecube controller Padmap ***/
 	if(consoleCtrl == -1 || (consoleCtrl == CTRL_PAD && wiiCtrl == INPUT_HW_GAMECUBE))
 	{
+		// by position: SNES B on the big A, Y on B, A on X, X on Y
 		i=0;
-		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_BTN_A;
-		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_BTN_B;
 		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_BTN_X;
+		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_BTN_A;
 		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_BTN_Y;
+		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_BTN_B;
 		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_TRIGGER_L;
 		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_TRIGGER_R;
 		btnmap[CTRL_PAD][INPUT_HW_GAMECUBE][i++] = INPUT_BTN_PLUS;
@@ -184,13 +186,14 @@ void ResetControls(int consoleCtrl, int wiiCtrl)
 	/*** Nunchuk + Wiimote Padmap ***/
 	if(consoleCtrl == -1 || (consoleCtrl == CTRL_PAD && wiiCtrl == INPUT_HW_NUNCHUK))
 	{
+		// SNES B (jump in most games) on A, Y on B, A on Z, X on C, L / R on 1 / 2
 		i=0;
+		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_TRIGGER_ZL; // Nunchuk Z
 		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_BTN_A;
+		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_TRIGGER_L;  // Nunchuk C
 		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_BTN_B;
-		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_TRIGGER_L;  // C mapped to L
-		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_TRIGGER_ZL; // Z mapped to ZL
-		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_BTN_2;
 		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_BTN_1;
+		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_BTN_2;
 		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_BTN_PLUS;
 		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_BTN_MINUS;
 		btnmap[CTRL_PAD][INPUT_HW_NUNCHUK][i++] = INPUT_BTN_UP;
@@ -391,6 +394,15 @@ static uint32_t StickToVirtualButtons(float stickX, float stickY, float substick
  * Reads the changes (buttons pressed, etc) from a controller and reports
  * these changes to Snes9x
  ***************************************************************************/
+// hold Start + Z on a GameCube pad for the menu; what the game sees of the pad's buttons this frame
+static GcMenuCombo gcMenuCombo[4];
+static uint32_t gcHeld[4];
+
+static inline uint32_t HeldFor(const InputPadData& pad, int chan, uint32_t hw)
+{
+	return hw == INPUT_HW_GAMECUBE ? gcHeld[chan] : pad.hw_buttons_h[hw];
+}
+
 static void decodepad (int chan, int emuChan)
 {
 	if (!controller[chan]) return;
@@ -420,7 +432,7 @@ static void decodepad (int chan, int emuChan)
 			if (!pad.hw_connected[hw]) continue;
 			uint32_t mapped_btn = btnmap[CTRL_PAD][hw][i];
 
-			if ((pad.hw_buttons_h[hw] & mapped_btn) || (virtual_jp[hw] & mapped_btn)) {
+			if ((HeldFor(pad, chan, hw) & mapped_btn) || (virtual_jp[hw] & mapped_btn)) {
 				button_pressed = true;
 				break;
 			}
@@ -438,7 +450,7 @@ static void decodepad (int chan, int emuChan)
 			bool button_pressed = false;
 			for (uint32_t hw = 0; hw < INPUT_HW_MAX; hw++) {
 				if (!pad.hw_connected[hw]) continue;
-				if (pad.hw_buttons_h[hw] & btnmap[CTRL_SCOPE][hw][i]) {
+				if (HeldFor(pad, chan, hw) & btnmap[CTRL_SCOPE][hw][i]) {
 					button_pressed = true;
 					break;
 				}
@@ -472,7 +484,7 @@ static void decodepad (int chan, int emuChan)
 			bool button_pressed = false;
 			for (uint32_t hw = 0; hw < INPUT_HW_MAX; hw++) {
 				if (!pad.hw_connected[hw]) continue;
-				if (pad.hw_buttons_h[hw] & btnmap[CTRL_MOUSE][hw][i]) {
+				if (HeldFor(pad, chan, hw) & btnmap[CTRL_MOUSE][hw][i]) {
 					button_pressed = true; break;
 				}
 			}
@@ -491,7 +503,7 @@ static void decodepad (int chan, int emuChan)
 			bool button_pressed = false;
 			for (uint32_t hw = 0; hw < INPUT_HW_MAX; hw++) {
 				if (!pad.hw_connected[hw]) continue;
-				if (pad.hw_buttons_h[hw] & btnmap[CTRL_JUST][hw][i]) {
+				if (HeldFor(pad, chan, hw) & btnmap[CTRL_JUST][hw][i]) {
 					button_pressed = true; break;
 				}
 			}
@@ -503,74 +515,25 @@ static void decodepad (int chan, int emuChan)
 	}
 }
 
+// The menu: Home (Wii Remote, Classic Controller; PS on a DS4), or Start + Z held for 1 s on a GameCube
+// pad. Nothing else opens it, and no button speeds the game up (Turbo Mode is gone).
 bool isMenuRequested()
 {
+	bool menu = false;
 	for(int i=0; i<4; i++)
 	{
+		gcHeld[i] = 0;
 		if (!controller[i]) continue;
 		const InputPadData& pad = controller[i]->getPadData();
 
-		bool rightStickLeft = (pad.substickX < -0.55f);
-		bool homePressed = (pad.buttons_h & INPUT_BTN_HOME);
-		bool lPlusRPlusStart = (pad.buttons_h & INPUT_TRIGGER_L) && (pad.buttons_h & INPUT_TRIGGER_R) && (pad.buttons_h & INPUT_BTN_PLUS);
-		bool oneTwoPlus = (pad.buttons_h & INPUT_BTN_1) && (pad.buttons_h & INPUT_BTN_2) && (pad.buttons_h & INPUT_BTN_PLUS);
-
-		if (EmuSettings.gamepadMenuToggle == GAMEPAD_MENU_TOGGLE_HOME_RIGHTSTICK)
-		{
-			if (rightStickLeft || homePressed) return true;
-		}
-		else if (EmuSettings.gamepadMenuToggle == GAMEPAD_MENU_TOGGLE_LRSTART_12PLUS)
-		{
-			if (lPlusRPlusStart || oneTwoPlus) return true;
-		}
-		else // All toggle options enabled
-		{
-			if (rightStickLeft || homePressed || lPlusRPlusStart || oneTwoPlus) return true;
-		}
+		if (pad.buttons_h & INPUT_BTN_HOME)
+			menu = true;
+		if (pad.hw_connected[INPUT_HW_GAMECUBE])
+			gcHeld[i] = gcMenuCombo[i].filter(pad.hw_buttons_h[INPUT_HW_GAMECUBE], INPUT_BTN_PLUS, INPUT_TRIGGER_ZR, &menu);
+		else
+			gcMenuCombo[i].reset();
 	}
-	return false;
-}
-
-bool IsTurboModeInputPressed()
-{
-	if (!controller[0]) return false;
-	const InputPadData& pad = controller[0]->getPadData();
-
-	switch(EmuSettings.turboModeButton)
-	{
-		case TURBO_BUTTON_RSTICK:
-			return (pad.substickX > 0.55f);
-		case TURBO_BUTTON_A:
-			return (pad.buttons_h & INPUT_BTN_A);
-		case TURBO_BUTTON_B:
-			return (pad.buttons_h & INPUT_BTN_B);
-		case TURBO_BUTTON_X:
-			return (pad.buttons_h & INPUT_BTN_X);
-		case TURBO_BUTTON_Y:
-			return (pad.buttons_h & INPUT_BTN_Y);
-		case TURBO_BUTTON_L:
-			return (pad.buttons_h & INPUT_TRIGGER_L);
-		case TURBO_BUTTON_R:
-			return (pad.buttons_h & INPUT_TRIGGER_R);
-		case TURBO_BUTTON_ZL:
-			return (pad.buttons_h & INPUT_TRIGGER_ZL);
-		case TURBO_BUTTON_ZR:
-			return (pad.buttons_h & INPUT_TRIGGER_ZR);
-		case TURBO_BUTTON_Z: // GC Z (reported as ZR by the generic mapping)
-			return (pad.buttons_h & INPUT_TRIGGER_ZR);
-		case TURBO_BUTTON_C: // Nunchuk C (reported as L by the generic mapping)
-			return (pad.buttons_h & INPUT_TRIGGER_L);
-		case TURBO_BUTTON_1:
-			return (pad.buttons_h & INPUT_BTN_1);
-		case TURBO_BUTTON_2:
-			return (pad.buttons_h & INPUT_BTN_2);
-		case TURBO_BUTTON_PLUS:
-			return (pad.buttons_h & INPUT_BTN_PLUS);
-		case TURBO_BUTTON_MINUS:
-			return (pad.buttons_h & INPUT_BTN_MINUS);
-		default:
-			return false;
-	}
+	return menu;
 }
 
 static bool buttonsReported = false;
@@ -596,24 +559,10 @@ void ReportButtons ()
 
 	platform->getInput()->update();
 
-	if (EmuSettings.turboModeEnabled)
-	{
-		Settings.TurboMode = IsTurboModeInputPressed();
-	}
-	
-	if(Settings.TurboMode) {
-		Settings.SoundSync = false;
-	}
-	else {
-		Settings.SoundSync = true;
-	}
+	Settings.TurboMode = false;
+	Settings.SoundSync = true;
 
-	/* Check for menu:
-	 * CStick left
-	 * OR "L+R+START" (eg. Homebrew/Adapted SNES controllers)
-	 * OR "Home" on the wiimote or classic controller
-	 * OR Left on classic right analog stick
-	 */
+	/* the menu: Home / PS, or Start + Z held for 1 s on a GameCube pad */
 	if(isMenuRequested())
 		appRequest = AppRequest::MENU; // go to the menu
 

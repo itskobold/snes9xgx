@@ -405,7 +405,7 @@ MappingView::MappingView(int ctrl, int hw) :
 	back.setTrigger(1, &cancel);
 	backBtn = &back;
 	GuiTextButton& general = ui.button(Tr("General Mappings")).size(180, 44).fontSize(20).style(MenuBarButtonStyle()).litTextColor(MenuPaletteCurrent().text)
-		.onFocus([this]{ status = "Turbo mode, the menu toggle and ABXY on the right stick"; });
+		.onFocus([this]{ status = "ABXY on the right stick"; });
 	generalBtn = &general;
 	GuiLayout& footer = ui.row().size(sw, MENU_BAR_BOTTOM_H).pad(margin, 0).gap(14).align(LAYOUT_ALIGN::CENTRE)
 		.add(back).add(general);

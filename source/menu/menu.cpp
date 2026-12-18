@@ -3619,9 +3619,7 @@ static int MenuSettingsGeneralMappings()
 	bool firstRun = true;
 	OptionList options;
 
-	sprintf(options.name[i++], "Turbo Mode");
-	sprintf(options.name[i++], "Turbo Mode Button");
-	sprintf(options.name[i++], "Menu Toggle");
+	// Turbo Mode (fast-forward) and the menu toggle are gone: no speed-up, one way into the menu
 	sprintf(options.name[i++], "Map ABXY to Right Stick");
 
 	options.length = i;
@@ -3631,7 +3629,7 @@ static int MenuSettingsGeneralMappings()
 
 	UiScope ui;
 	GuiLabel& title = ui.label("General Mappings").fontSize(UI_FONT_TITLE - 2).textColor(MenuChromeText());
-	GuiLabel& hint = ui.label("Turbo mode, the menu toggle and ABXY on the right stick").fontSize(UI_FONT_SMALL + 2).textColor(MenuChromeTextMuted());
+	GuiLabel& hint = ui.label("ABXY on the right stick").fontSize(UI_FONT_SMALL + 2).textColor(MenuChromeTextMuted());
 	hint.setMaxWidth(176);
 	hint.setScroll(SCROLL::HORIZONTAL);
 	GuiLayout& titleBlock = ui.column().gap(4).size(176, 0).add(title).add(hint);
@@ -3662,79 +3660,13 @@ static int MenuSettingsGeneralMappings()
 
 		ret = optionBrowser.getClickedOption();
 
-		switch (ret)
-		{
-			case 0:
-				EmuSettings.turboModeEnabled = !EmuSettings.turboModeEnabled;
-				break;
-
-			case 1:
-				EmuSettings.turboModeButton++;
-				if (EmuSettings.turboModeButton > 14)
-					EmuSettings.turboModeButton = 0;
-				break;
-
-			case 2:
-				EmuSettings.gamepadMenuToggle++;
-				if (EmuSettings.gamepadMenuToggle >= GAMEPAD_MENU_TOGGLE_LENGTH)
-					EmuSettings.gamepadMenuToggle = GAMEPAD_MENU_TOGGLE_DEFAULT;
-				break;
-
-			case 3:
-				EmuSettings.mapAbxyRightStick = !EmuSettings.mapAbxyRightStick;
-				break;
-		}
+		if (ret == 0)
+			EmuSettings.mapAbxyRightStick = !EmuSettings.mapAbxyRightStick;
 
 		if(ret >= 0 || firstRun)
 		{
 			firstRun = false;
-			sprintf (options.value[0], "%s", EmuSettings.turboModeEnabled ? "On" : "Off");
-			
-			switch(EmuSettings.turboModeButton)
-			{
-				case 0:
-					sprintf (options.value[1], "Default (Right Stick)"); break;
-				case 1:
-					sprintf (options.value[1], "A"); break;
-				case 2:
-					sprintf (options.value[1], "B"); break;
-				case 3:
-					sprintf (options.value[1], "X"); break;
-				case 4:
-					sprintf (options.value[1], "Y"); break;
-				case 5:
-					sprintf (options.value[1], "L"); break;
-				case 6:
-					sprintf (options.value[1], "R"); break;
-				case 7:
-					sprintf (options.value[1], "ZL"); break;
-				case 8:
-					sprintf (options.value[1], "ZR"); break;
-				case 9:
-					sprintf (options.value[1], "Z"); break;
-				case 10:
-					sprintf (options.value[1], "C"); break;
-				case 11:
-					sprintf (options.value[1], "1"); break;
-				case 12:
-					sprintf (options.value[1], "2"); break;
-				case 13:
-					sprintf (options.value[1], "Plus"); break;
-				case 14:
-					sprintf (options.value[1], "Minus"); break;
-			}
-
-			switch(EmuSettings.gamepadMenuToggle)
-			{
-				case GAMEPAD_MENU_TOGGLE_DEFAULT:
-					sprintf (options.value[2], "Default (All Enabled)"); break;
-				case GAMEPAD_MENU_TOGGLE_HOME_RIGHTSTICK:
-					sprintf (options.value[2], "Home / Right Stick"); break;
-				case GAMEPAD_MENU_TOGGLE_LRSTART_12PLUS:
-					sprintf (options.value[2], "L+R+Start / 1+2+Plus"); break;
-			}
-
-			sprintf (options.value[3], "%s", EmuSettings.mapAbxyRightStick ? "On" : "Off");
+			sprintf (options.value[0], "%s", EmuSettings.mapAbxyRightStick ? "On" : "Off");
 
 			optionBrowser.triggerUpdate();
 		}
