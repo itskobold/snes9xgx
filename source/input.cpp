@@ -28,6 +28,7 @@
 #include "snes9x/controls.h"
 #include "snes9x/ppu.h"
 #include "gcmenucombo.h"
+#include "wfctl_tantric.h"
 
 #define ANALOG_SENSITIVITY 30
 
@@ -403,6 +404,15 @@ static inline uint32_t HeldFor(const InputPadData& pad, int chan, uint32_t hw)
 	return hw == INPUT_HW_GAMECUBE ? gcHeld[chan] : pad.hw_buttons_h[hw];
 }
 
+// the SNES pad's buttons, in the order decodepad reports them, by WiiFlow's names (its controls_maps.cpp)
+static const char *const snesInputs[] = {
+	"a", "b", "x", "y", "l", "r", "start", "select", "up", "down", "left", "right" };
+
+bool LoadGameControls(int argc, char *argv[])
+{
+	return GameControlsLoad(argc, argv, snesInputs, sizeof(snesInputs) / sizeof(snesInputs[0]));
+}
+
 static void decodepad (int chan, int emuChan)
 {
 	if (!controller[chan]) return;
@@ -426,13 +436,14 @@ static void decodepad (int chan, int emuChan)
 	{
 		bool button_pressed = false;
 
-		// Check if ANY connected hardware matches the mapping
+		// Check if ANY connected hardware matches the mapping (WiiFlow's mapping for this game,
+		// if it gave one for the hardware)
 		for (uint32_t hw = 0; hw < INPUT_HW_MAX; hw++)
 		{
-			if (!pad.hw_connected[hw]) continue;
-			uint32_t mapped_btn = btnmap[CTRL_PAD][hw][i];
+			if (!pad.hw_connected[hw] || GameSkipHw(pad, hw)) continue;
+			uint32_t held = GameHeld(pad, hw, HeldFor(pad, chan, hw)) | virtual_jp[hw];
 
-			if ((HeldFor(pad, chan, hw) & mapped_btn) || (virtual_jp[hw] & mapped_btn)) {
+			if (GameControlHeld(held, hw, i, btnmap[CTRL_PAD][hw][i])) {
 				button_pressed = true;
 				break;
 			}
