@@ -28,7 +28,6 @@
 #include "snes9x/controls.h"
 #include "snes9x/ppu.h"
 #include "gcmenucombo.h"
-#include "wfctl_tantric.h"
 
 #define ANALOG_SENSITIVITY 30
 
@@ -404,13 +403,18 @@ static inline uint32_t HeldFor(const InputPadData& pad, int chan, uint32_t hw)
 	return hw == INPUT_HW_GAMECUBE ? gcHeld[chan] : pad.hw_buttons_h[hw];
 }
 
-// the SNES pad's buttons, in the order decodepad reports them, by WiiFlow's names (its controls_maps.cpp)
-static const char *const snesInputs[] = {
-	"a", "b", "x", "y", "l", "r", "start", "select", "up", "down", "left", "right" };
-
-bool LoadGameControls(int argc, char *argv[])
+// A Wii Remote with a Nunchuk is one controller: read the Remote's buttons with the Nunchuk
+// mapping and skip the Remote's own (sideways) mapping while a Nunchuk is plugged in.
+static inline uint32_t HeldWithRemote(const InputPadData& pad, uint32_t hw, uint32_t held)
 {
-	return GameControlsLoad(argc, argv, snesInputs, sizeof(snesInputs) / sizeof(snesInputs[0]));
+	if (hw == INPUT_HW_NUNCHUK)
+		held |= pad.hw_buttons_h[INPUT_HW_WIIMOTE];
+	return held;
+}
+
+static inline bool SkipSidewaysHw(const InputPadData& pad, uint32_t hw)
+{
+	return hw == INPUT_HW_WIIMOTE && pad.hw_connected[INPUT_HW_NUNCHUK];
 }
 
 // The mapping a piece of hardware is read through: a Wii Remote with nothing plugged in has the Remote +
@@ -444,15 +448,14 @@ static void decodepad (int chan, int emuChan)
 	{
 		bool button_pressed = false;
 
-		// Check if ANY connected hardware matches the mapping (WiiFlow's mapping for this game,
-		// if it gave one for the hardware)
+		// Check if ANY connected hardware matches the mapping
 		for (uint32_t hw = 0; hw < INPUT_HW_MAX; hw++)
 		{
-			if (!pad.hw_connected[hw] || GameSkipHw(pad, hw)) continue;
-			uint32_t held = GameHeld(pad, hw, HeldFor(pad, chan, hw)) | virtual_jp[hw];
+			if (!pad.hw_connected[hw] || SkipSidewaysHw(pad, hw)) continue;
+			uint32_t held = HeldWithRemote(pad, hw, HeldFor(pad, chan, hw)) | virtual_jp[hw];
 
 			const uint32_t map = MapHw(pad, hw);
-			if (GameControlHeld(held, map, i, btnmap[CTRL_PAD][map][i])) {
+			if (held & btnmap[CTRL_PAD][map][i]) {
 				button_pressed = true;
 				break;
 			}

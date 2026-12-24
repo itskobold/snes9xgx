@@ -26,8 +26,6 @@ void ClearButtonsReported ();
 void SetControllers ();
 void SetDefaultButtonMap ();
 bool isMenuRequested();
-// A game's mappings from WiiFlow (wfctl.h), for this session: true if it gave any
-bool LoadGameControls(int argc, char *argv[]);
 const char* GetUSBControllerInfo();
 
 #endif
