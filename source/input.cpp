@@ -413,6 +413,14 @@ bool LoadGameControls(int argc, char *argv[])
 	return GameControlsLoad(argc, argv, snesInputs, sizeof(snesInputs) / sizeof(snesInputs[0]));
 }
 
+// The mapping a piece of hardware is read through: a Wii Remote with nothing plugged in has the Remote +
+// Nunchuk one, as WiiFlow has no page for the Remote alone on this console
+static inline uint32_t MapHw(const InputPadData& pad, uint32_t hw)
+{
+	return hw == INPUT_HW_WIIMOTE && !pad.hw_connected[INPUT_HW_NUNCHUK] && !pad.hw_connected[INPUT_HW_CLASSIC]
+		? (uint32_t)INPUT_HW_NUNCHUK : hw;
+}
+
 static void decodepad (int chan, int emuChan)
 {
 	if (!controller[chan]) return;
@@ -443,7 +451,8 @@ static void decodepad (int chan, int emuChan)
 			if (!pad.hw_connected[hw] || GameSkipHw(pad, hw)) continue;
 			uint32_t held = GameHeld(pad, hw, HeldFor(pad, chan, hw)) | virtual_jp[hw];
 
-			if (GameControlHeld(held, hw, i, btnmap[CTRL_PAD][hw][i])) {
+			const uint32_t map = MapHw(pad, hw);
+			if (GameControlHeld(held, map, i, btnmap[CTRL_PAD][map][i])) {
 				button_pressed = true;
 				break;
 			}
